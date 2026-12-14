@@ -196,14 +196,19 @@ export default function AnalysisResults({ data, onNewAnalysis }: AnalysisResults
             <div className="space-y-4">
               <h3 className="text-xl font-bold mb-4">Detected Risks & Red Flags</h3>
               
-              {/* RAG Enhancement Badge */}
-              {data.ragInsights && (
-                <div className="bg-blue-50 border-l-4 border-blue-500 rounded-r-xl p-4 mb-6">
-                  <p className="text-sm text-blue-700 font-medium">
-                    ✨ <strong>Enhanced with Gemini AI</strong> - This analysis includes AI-powered legal grounding from Indian contract law
-                  </p>
-                </div>
-              )}
+              <div className={`border-l-4 rounded-r-xl p-4 mb-6 ${
+                data.ragInsights
+                  ? 'bg-blue-50 border-blue-500'
+                  : 'bg-warning-50 border-warning-500'
+              }`}>
+                <p className={`text-sm font-medium ${
+                  data.ragInsights ? 'text-blue-700' : 'text-warning-800'
+                }`}>
+                  {data.ragInsights
+                    ? 'Risk flags are rule-based; Gemini added legal context and negotiation guidance.'
+                    : 'Risk flags are rule-based. Gemini legal enrichment was unavailable for this analysis; check the backend Gemini configuration if you expected it.'}
+                </p>
+              </div>
               
               {data.risks.map((risk, idx) => {
                 const config = resolveSeverity(risk.severity)

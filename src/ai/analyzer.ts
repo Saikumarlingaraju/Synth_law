@@ -110,6 +110,7 @@ const patterns: RiskPattern[] = [
     clause: 'Perpetual IP Transfer',
     defaultSeverity: 'high',
     legalReference: 'Section 19(5), Copyright Act 1957',
+    detector: detectIPTransfer,
     keywords: [
       /assigns?\s+all\s+(?:intellectual\s+)?property/gi,
       /in\s+perpetuity/gi,
@@ -135,32 +136,7 @@ const patterns: RiskPattern[] = [
     clause: 'Delayed Payment Terms',
     defaultSeverity: 'medium',
     legalReference: 'Section 73, Indian Contract Act 1872',
-    detector: (text) => {
-      const netMatch = text.match(/net[-\s]?(\d{2,3})/i);
-      if (netMatch) {
-        const days = Number(netMatch[1]);
-        const severity: Severity = days >= 60 ? 'high' : days >= 45 ? 'medium' : 'low';
-        return {
-          severity,
-          snippet: extractSnippet(text, netMatch.index ?? 0),
-          meta: { days },
-        };
-      }
-      const withinMatch = text.match(/within\s+(ninety|sixty|seventy|\d{2,3})\s+days/i);
-      if (withinMatch) {
-        const raw = withinMatch[1].toLowerCase();
-        const days = parseSpelledNumber(raw);
-        if (days) {
-          const severity: Severity = days >= 60 ? 'high' : days >= 45 ? 'medium' : 'low';
-          return {
-            severity,
-            snippet: extractSnippet(text, withinMatch.index ?? 0),
-            meta: { days },
-          };
-        }
-      }
-      return null;
-    },
+    detector: detectPaymentDelay,
     explain: ({ snippet, meta }) => {
       const days = meta?.days as number | undefined;
       const fragment = days ? ` Payment is scheduled ${days} days after invoice, which is risky for cash flow.` : ' The payment delay exposes you to cash-flow gaps and non-payment risk.';
@@ -306,6 +282,70 @@ const patterns: RiskPattern[] = [
     },
   },
   {
+    id: 'termination_nonpayment',
+    clause: 'No Payment for Work on Termination',
+    defaultSeverity: 'high',
+    legalReference: 'Section 73, Indian Contract Act 1872',
+    detector: (text) => {
+      const sentence = text.split(/(?<=[.!?])\s+|\n+/).find((part) =>
+        /\b(?:terminat(?:e|ed|es|ing|ion)|cancel(?:led|ed|lation)?)\b/i.test(part) &&
+        /\b(?:no\s+obligation\s+to\s+pay|shall\s+not\s+pay|will\s+not\s+pay|without\s+(?:any\s+)?(?:payment|paying|compensation)|forfeit\w*|waiv\w* payment)\b/i.test(part) &&
+        /\b(?:work|services|hours|deliverables?|fees?|amounts?)\b/i.test(part)
+      );
+      if (!sentence) return null;
+
+      return {
+        severity: 'high',
+        snippet: extractSnippet(text, text.indexOf(sentence)),
+      };
+    },
+    explain: ({ snippet }) => {
+      const fragment = snippet ? ` The clause states: "${snippet}".` : '';
+      return 'The contract may let the client end the engagement without paying for work already completed.' + fragment;
+    },
+    summary: {
+      en: 'The client may terminate without paying for work already completed.',
+      hi: 'क्लाइंट काम समाप्त करके पहले से पूरे किए गए काम का भुगतान रोक सकता है।',
+      te: 'క్లయింట్ ఒప్పందాన్ని ముగించి, ఇప్పటికే పూర్తిచేసిన పనికి చెల్లింపును నిలిపివేయవచ్చు.',
+    },
+    negotiation: {
+      issue: () => 'The contract does not clearly guarantee payment for work completed before termination.',
+      goal: 'Ensure all completed work and approved expenses are paid if the engagement ends early.',
+      proposal: 'Add a termination payment clause requiring payment for work completed and approved expenses through the termination date.',
+    },
+  },
+  {
+    id: 'unlimited_revisions',
+    clause: 'Unlimited Free Revisions',
+    defaultSeverity: 'medium',
+    legalReference: 'Section 10, Indian Contract Act 1872',
+    detector: (text) => {
+      const match = text.match(
+        /\b(?:unlimited|without\s+(?:any\s+)?limit|no\s+limit|any\s+number\s+of)\b[^.!?\n]{0,60}\brevisions?\b|\brevisions?\b[^.!?\n]{0,80}\b(?:until\s+(?:the\s+)?(?:client\s+)?approv(?:al|ed)|until\s+(?:the\s+)?client\s+is\s+satisfied|at\s+no\s+(?:extra|additional)\s+cost|without\s+(?:extra|additional)\s+charge)\b/i
+      );
+      if (!match) return null;
+
+      return {
+        severity: 'medium',
+        snippet: extractSnippet(text, match.index ?? 0),
+      };
+    },
+    explain: ({ snippet }) => {
+      const fragment = snippet ? ` The clause says: "${snippet}".` : '';
+      return 'The contract does not cap revision rounds or clearly compensate additional revision work, creating scope-creep risk.' + fragment;
+    },
+    summary: {
+      en: 'Revision work has no clear limit or additional fee, which can expand the project indefinitely.',
+      hi: 'संशोधन के दौर या अतिरिक्त शुल्क की स्पष्ट सीमा नहीं है, जिससे काम अनिश्चितकाल तक बढ़ सकता है।',
+      te: 'సవరణల సంఖ్య లేదా అదనపు రుసుముకు స్పష్టమైన పరిమితి లేదు, దాంతో పని నిరవధికంగా పెరగవచ్చు.',
+    },
+    negotiation: {
+      issue: () => 'The contract allows unlimited revisions without additional compensation.',
+      goal: 'Set a clear revision limit and agree on fees for extra rounds.',
+      proposal: 'Include two revision rounds per deliverable and charge an agreed hourly or fixed fee for additional changes.',
+    },
+  },
+  {
     id: 'confidentiality_indefinite',
     clause: 'Indefinite Confidentiality Obligation',
     defaultSeverity: 'low',
@@ -444,6 +484,58 @@ function matchByKeywords(pattern: RiskPattern, text: string): DetectionOutcome |
       };
     }
   }
+  return null;
+}
+
+function detectIPTransfer(text: string): DetectionOutcome | null {
+  const patterns = [
+    /\b(?:assign(?:s|ed|ment)?|transfer(?:s|red)?|convey(?:s|ed)?)\b[^.!?\n]{0,120}\b(?:copyrights?|intellectual property(?: rights)?|work product|deliverables?)\b/i,
+    /\b(?:copyrights?|intellectual property(?: rights)?|work product|deliverables?)\b[^.!?\n]{0,120}\b(?:assign(?:s|ed|ment)?|transfer(?:s|red)?|vest(?:s|ed)?)\b/i,
+    /\b(?:work product|deliverables?)\b[^.!?\n]{0,100}\b(?:exclusive property|owned exclusively|belongs)\b[^.!?\n]{0,60}\b(?:client|company|customer)\b/i,
+    /\b(?:copyrights?|intellectual property|ownership)\b[^.!?\n]{0,100}\b(?:belongs to|owned by|vests? in)\s+(?:the\s+)?(?:client|company|customer)\b/i,
+    /assigns?\s+all\s+(?:intellectual\s+)?property/gi,
+    /\bin\s+perpetuity\b/gi,
+    /\bperpetual\s+(?:license|rights)\b/gi,
+  ];
+
+  for (const pattern of patterns) {
+    pattern.lastIndex = 0;
+    const match = pattern.exec(text);
+    if (match && typeof match.index === 'number') {
+      return {
+        severity: 'high',
+        snippet: extractSnippet(text, match.index),
+      };
+    }
+  }
+
+  return null;
+}
+
+function detectPaymentDelay(text: string): DetectionOutcome | null {
+  const matches = [
+    /\bnet[-\s]?(\d{2,3})\b/i,
+    /\b(?:payment|invoice|balance|fees?|amount)\b[^.!?\n]{0,100}?\b(?:within|in|after|from|following|due\s+(?:in|after))\s+(\d{2,3}|ninety|eighty|seventy|sixty|fifty|forty|thirty)(?:\s*\(\s*\d{2,3}\s*\))?\s+days?\b/i,
+    /\b(\d{2,3}|ninety|eighty|seventy|sixty|fifty|forty|thirty)(?:\s*\(\s*\d{2,3}\s*\))?\s+days?\s+(?:after|from|of|following)\s+(?:the\s+)?(?:invoice|delivery|submission|acceptance)\b/i,
+    /\bwithin\s+(\d{2,3}|ninety|eighty|seventy|sixty|fifty|forty|thirty)(?:\s*\(\s*\d{2,3}\s*\))?\s+days?\b(?=[^.!?\n]{0,80}\b(?:invoice|payment|fee|balance)\b)/i,
+  ];
+
+  for (const pattern of matches) {
+    const match = pattern.exec(text);
+    if (!match || typeof match.index !== 'number') continue;
+
+    const rawDays = match[1].toLowerCase();
+    const days = parseSpelledNumber(rawDays);
+    if (!days) continue;
+
+    const severity: Severity = days >= 60 ? 'high' : days >= 45 ? 'medium' : 'low';
+    return {
+      severity,
+      snippet: extractSnippet(text, match.index),
+      meta: { days },
+    };
+  }
+
   return null;
 }
 
@@ -590,7 +682,7 @@ function parseSpelledNumber(raw: string): number | null {
     eighty: 80,
     ninety: 90,
   };
-  if (dictionary[raw]) {
+  if (dictionary[raw] !== undefined) {
     return dictionary[raw];
   }
   const numeric = Number(raw);
