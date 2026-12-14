@@ -68,12 +68,18 @@ export async function extractContractText(file: UploadedFile): Promise<string> {
 
 async function extractFromPDF(buffer: Buffer): Promise<string> {
   try {
-    const pdfParse = (await import('pdf-parse')).default;
-    const data = await pdfParse(buffer);
+    const { PDFParse } = await import('pdf-parse');
+    const parser = new PDFParse({ data: buffer });
+    let data;
+    try {
+      data = await parser.getText({ pageJoiner: '' });
+    } finally {
+      await parser.destroy();
+    }
     
     console.log('PDF extraction result:', {
       textLength: data.text?.length || 0,
-      numPages: data.numpages,
+      numPages: data.total,
       hasText: !!data.text
     });
     
