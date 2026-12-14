@@ -139,9 +139,12 @@ const patterns: RiskPattern[] = [
     detector: detectPaymentDelay,
     explain: ({ snippet, meta }) => {
       const days = meta?.days as number | undefined;
-      const fragment = days ? ` Payment is scheduled ${days} days after invoice, which is risky for cash flow.` : ' The payment delay exposes you to cash-flow gaps and non-payment risk.';
+      const basis = meta?.basis as string | undefined;
+      const timing = days
+        ? ` The contract sets a ${days}-day payment period${basis ? ` based on ${basis}` : ''}, which can create cash-flow risk.`
+        : ' The payment delay exposes you to cash-flow gaps and non-payment risk.';
       const clause = snippet ? ` Clause excerpt: "${snippet}".` : '';
-      return 'The payment timeline is heavily deferred in favour of the client.' + fragment + clause;
+      return 'The payment timeline is extended for a freelancer.' + timing + clause;
     },
     summary: {
       en: 'Payment is pushed far out, creating a cash-flow gap and higher non-payment risk.',
@@ -151,8 +154,10 @@ const patterns: RiskPattern[] = [
     negotiation: {
       issue: (ctx) => {
         const days = ctx.meta?.days;
+        const basis = ctx.meta?.basis;
         if (typeof days === 'number') {
-          return `The contract sets payment ${days} days after invoicing, which is unsustainable for a freelancer.`;
+          const timing = typeof basis === 'string' ? ` based on ${basis}` : '';
+          return `The contract sets a ${days}-day payment period${timing}, which may strain freelancer cash flow.`;
         }
         return 'The contract delays payment significantly after delivery, which strains freelancer cash flow.';
       },
@@ -513,26 +518,54 @@ function detectIPTransfer(text: string): DetectionOutcome | null {
 }
 
 function detectPaymentDelay(text: string): DetectionOutcome | null {
-  const matches = [
-    /\bnet[-\s]?(\d{2,3})\b/i,
-    /\b(?:payment|invoice|balance|fees?|amount)\b[^.!?\n]{0,100}?\b(?:within|in|after|from|following|due\s+(?:in|after))\s+(\d{2,3}|ninety|eighty|seventy|sixty|fifty|forty|thirty)(?:\s*\(\s*\d{2,3}\s*\))?\s+days?\b/i,
-    /\b(\d{2,3}|ninety|eighty|seventy|sixty|fifty|forty|thirty)(?:\s*\(\s*\d{2,3}\s*\))?\s+days?\s+(?:after|from|of|following)\s+(?:the\s+)?(?:invoice|delivery|submission|acceptance)\b/i,
-    /\bwithin\s+(\d{2,3}|ninety|eighty|seventy|sixty|fifty|forty|thirty)(?:\s*\(\s*\d{2,3}\s*\))?\s+days?\b(?=[^.!?\n]{0,80}\b(?:invoice|payment|fee|balance)\b)/i,
-  ];
+  const candidates: Array<{ rawDays: string; index: number; isNetTerm: boolean }> = [];
+  const netTerms = /\bnet[-\s]?(\d{1,3})\b/gi;
+  for (const match of text.matchAll(netTerms)) {
+    if (typeof match.index === 'number') {
+      candidates.push({ rawDays: match[1], index: match.index, isNetTerm: true });
+    }
+  }
 
-  for (const pattern of matches) {
-    const match = pattern.exec(text);
-    if (!match || typeof match.index !== 'number') continue;
+  const dayPeriods = /\b(\d{1,3}|ninety|eighty|seventy|sixty|fifty|forty|thirty)(?:\s*\(\s*\d{1,3}\s*\))?\s+days?\b/gi;
+  for (const match of text.matchAll(dayPeriods)) {
+    if (typeof match.index === 'number') {
+      candidates.push({ rawDays: match[1], index: match.index, isNetTerm: false });
+    }
+  }
 
-    const rawDays = match[1].toLowerCase();
-    const days = parseSpelledNumber(rawDays);
-    if (!days) continue;
+  candidates.sort((a, b) => a.index - b.index);
+  for (const candidate of candidates) {
+    const days = parseSpelledNumber(candidate.rawDays.toLowerCase());
+    if (!days || days <= 30) continue;
 
+    const sentenceStart = Math.max(
+      text.lastIndexOf('.', candidate.index - 1),
+      text.lastIndexOf('!', candidate.index - 1),
+      text.lastIndexOf('?', candidate.index - 1),
+      text.lastIndexOf('\n', candidate.index - 1),
+    ) + 1;
+    const sentenceEndCandidates = [
+      text.indexOf('.', candidate.index),
+      text.indexOf('!', candidate.index),
+      text.indexOf('?', candidate.index),
+      text.indexOf('\n', candidate.index),
+    ].filter((index) => index >= 0);
+    const sentenceEnd = sentenceEndCandidates.length > 0
+      ? Math.min(...sentenceEndCandidates)
+      : text.length;
+    const sentence = text.slice(sentenceStart, sentenceEnd);
+    const hasPaymentContext = /\b(?:payment|payments|pay|paid|pays|payable|invoice|invoices|balance|fees?|amounts?|remit|remittance)\b/i.test(sentence);
+    if (!candidate.isNetTerm && !hasPaymentContext) continue;
+
+    const basisMatch = sentence.match(
+      /\b(?:after|from|of|following)\s+(?:(?:the\s+)?(?:date\s+of|receipt\s+of|submission\s+of)\s+)?(?:the\s+)?(client(?:'s)?\s+approval|approval|invoice|delivery|submission|acceptance)\b/i
+    );
+    const basis = basisMatch?.[1].replace(/['’]s/i, '').toLowerCase();
     const severity: Severity = days >= 60 ? 'high' : days >= 45 ? 'medium' : 'low';
     return {
       severity,
-      snippet: extractSnippet(text, match.index),
-      meta: { days },
+      snippet: extractSnippet(text, candidate.index),
+      meta: basis ? { days, basis } : { days },
     };
   }
 

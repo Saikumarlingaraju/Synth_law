@@ -44,4 +44,21 @@ describe('analyzeContract', () => {
     expect(ids).toHaveLength(5);
     expect(result.riskScore).toBe(100);
   });
+
+  it('detects long payment periods tied to client approval', async () => {
+    const result = await analyzeContract('Payment is due 90 days after client approval.');
+    const paymentRisk = result.risks.find((risk) => risk.id === 'net_payment');
+
+    expect(paymentRisk).toBeDefined();
+    expect(paymentRisk?.severity).toBe('high');
+    expect(paymentRisk?.explanation).toContain('client approval');
+    expect(paymentRisk?.negotiation?.issue).toContain('client approval');
+  });
+
+  it('does not flag payment within 14 days of delivery', async () => {
+    const result = await analyzeContract('Client pays within 14 days of delivery.');
+    const ids = result.risks.map((risk) => risk.id);
+
+    expect(ids).not.toContain('net_payment');
+  });
 });
