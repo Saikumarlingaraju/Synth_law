@@ -57,6 +57,16 @@ Synth-Law is an AI-powered legal assistant that helps Indian freelancers:
    ```
    - In this repo’s `.env.example`, sample values are filled from your Firebase project.
 
+## 🚀 Production Deployment
+
+The frontend and Express API must both be deployed. Deploy the frontend as a Vite static site and deploy the API as a Node.js service using `npm start`. The API listens on the hosting platform's `PORT` (or `GENKIT_PORT` for local/legacy setups).
+
+Set these environment variables in the appropriate service:
+- **Frontend build:** `VITE_API_URL` must be the public origin of the API (for example, `https://your-api.example.com`), then rebuild/redeploy the frontend.
+- **API service:** `GOOGLE_API_KEY` for Gemini features. The hosting platform provides `PORT`; otherwise the API defaults to `4000`.
+
+Verify the API is reachable at `https://your-api.example.com/api/health` before testing contract uploads. A successful response contains `{"status":"ok"}`. Configure the API host's CORS allowlist if it restricts cross-origin requests from your frontend domain.
+
 ## 📖 How to Use
 
 1. **Upload a contract** (PDF, Word, or Image)

@@ -62,7 +62,8 @@ export default function ContractAnalyzer({ onBack }: ContractAnalyzerProps) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   // Default to same-origin so Vite dev server proxy can forward /api to backend
-  const apiBaseUrl = (import.meta.env.VITE_API_URL || '').trim() || window.location.origin
+  const configuredApiUrl = (import.meta.env.VITE_API_URL || '').trim()
+  const apiBaseUrl = (configuredApiUrl || window.location.origin).replace(/\/+$/, '')
 
   const handleFileSelect = (selectedFile: File | null) => {
     setFile(selectedFile)
@@ -96,11 +97,14 @@ export default function ContractAnalyzer({ onBack }: ContractAnalyzerProps) {
     } catch (error) {
       console.error('Analysis error:', error)
       const is404 = error instanceof Error && /404/.test(error.message)
-      const missingApi = !import.meta.env.VITE_API_URL && window.location.hostname !== 'localhost'
+      const missingApi = !configuredApiUrl && window.location.hostname !== 'localhost'
+      const isNetworkError = error instanceof TypeError && /fetch/i.test(error.message)
       const fallback = missingApi
         ? 'Analysis API not configured. Set VITE_API_URL to your backend origin in Vercel env, then redeploy.'
         : is404
           ? 'Analysis endpoint not found. Ensure your backend is deployed and VITE_API_URL points to it.'
+          : isNetworkError
+            ? 'Could not reach the analysis API. Check that the backend is running and VITE_API_URL points to it, then try again.'
           : error instanceof Error
             ? error.message
             : 'Failed to analyze contract. Please try again.'
@@ -139,7 +143,7 @@ export default function ContractAnalyzer({ onBack }: ContractAnalyzerProps) {
               selectedFile={file}
             />
 
-            {!import.meta.env.VITE_API_URL && window.location.hostname !== 'localhost' && (
+            {!configuredApiUrl && window.location.hostname !== 'localhost' && (
               <div className="mt-4 bg-warning-50 border border-warning-200 text-warning-800 rounded-lg px-4 py-3 text-sm">
                 No API base configured. Set VITE_API_URL in your deployment env to point to the backend (e.g., https://your-backend-host), then redeploy.
               </div>

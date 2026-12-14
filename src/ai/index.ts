@@ -71,7 +71,7 @@ app.get('/api/health', (_req: Request, res: Response) => {
   res.json({ status: 'ok', message: 'Synth-Law API is running' });
 });
 
-const PORT = process.env.GENKIT_PORT || 4000;
+const PORT = Number(process.env.PORT || process.env.GENKIT_PORT || 4000);
 
 app.listen(PORT, () => {
   console.log(`🚀 Synth-Law API server running on http://localhost:${PORT}`);
