@@ -3,8 +3,8 @@ import { enhanceWithRAG, generateSmartNegotiation, initializeRAG } from '../src/
 
 const ENHANCED_INSIGHT = {
   legalGrounding: {
-    relevantSections: ['Section 16: payment due dates'],
-    precedents: ['Use objective acceptance criteria'],
+    relevantSections: ['Section 17, Indian Contract Act, 1872: lawful objects'],
+    precedents: ['Invented v. Case'],
     standardPractices: ['Payment within 30 days'],
   },
   alternativeLanguage: {
@@ -15,6 +15,15 @@ const ENHANCED_INSIGHT = {
     tone: 'collaborative',
     priority: 8,
     emailTemplate: 'Please revise the payment deadline.',
+  },
+}
+
+const SAFE_ENHANCED_INSIGHT = {
+  ...ENHANCED_INSIGHT,
+  legalGrounding: {
+    ...ENHANCED_INSIGHT.legalGrounding,
+    relevantSections: [],
+    precedents: [],
   },
 }
 
@@ -63,14 +72,18 @@ describe('NVIDIA NIM integration', () => {
     expect(body.chat_template_kwargs).toEqual({ enable_thinking: false })
   })
 
-  it('returns validated legal enrichment from a JSON response', async () => {
-    const fetchMock = vi.fn(() => Promise.resolve(mockCompletion(JSON.stringify(ENHANCED_INSIGHT))))
+  it('removes model-generated statute citations and precedents from enrichment', async () => {
+    const unsafeResponse = {
+      ...ENHANCED_INSIGHT,
+      extraCommentary: 'Section 17 of the Indian Contract Act defines lawful objects.',
+    }
+    const fetchMock = vi.fn(() => Promise.resolve(mockCompletion(JSON.stringify(unsafeResponse))))
     vi.stubGlobal('fetch', fetchMock)
 
     await expect(enhanceWithRAG({
       contractText: 'Payment is due 90 days after client approval.',
       detectedRisks: [{ clause: 'Delayed payment', severity: 'high' }],
-    })).resolves.toEqual(ENHANCED_INSIGHT)
+    })).resolves.toEqual(SAFE_ENHANCED_INSIGHT)
   })
 
   it('retries malformed enrichment once and accepts a corrected JSON response', async () => {
@@ -82,8 +95,47 @@ describe('NVIDIA NIM integration', () => {
     await expect(enhanceWithRAG({
       contractText: 'A fictional contract.',
       detectedRisks: [],
-    })).resolves.toEqual(ENHANCED_INSIGHT)
+    })).resolves.toEqual(SAFE_ENHANCED_INSIGHT)
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('retries enrichment when citations appear in generated prose', async () => {
+    const citationBearingInsight = {
+      ...ENHANCED_INSIGHT,
+      legalGrounding: {
+        ...ENHANCED_INSIGHT.legalGrounding,
+        standardPractices: ['Section 17 of the Indian Contract Act defines lawful objects.'],
+      },
+    }
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(mockCompletion(JSON.stringify(citationBearingInsight)))
+      .mockResolvedValueOnce(mockCompletion(JSON.stringify(ENHANCED_INSIGHT)))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(enhanceWithRAG({
+      contractText: 'A fictional contract.',
+      detectedRisks: [],
+    })).resolves.toEqual(SAFE_ENHANCED_INSIGHT)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('uses the rule-based email if NVIDIA generates a legal citation', async () => {
+    const fetchMock = vi.fn(() => Promise.resolve(mockCompletion(
+      'Subject: Contract terms\n\nSection 17 of the Indian Contract Act applies.',
+    )))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const email = await generateSmartNegotiation([{
+      clause: 'Delayed payment',
+      severity: 'high',
+      negotiation: {
+        issue: 'Payment is due 90 days after approval',
+        proposal: 'Set a clear payment deadline',
+      },
+    }])
+
+    expect(email).toContain('Subject: Request for Contract Alignment')
+    expect(email).not.toMatch(/Section 17/i)
   })
 
   it('falls back when NVIDIA returns malformed enrichment twice or is unavailable', async () => {

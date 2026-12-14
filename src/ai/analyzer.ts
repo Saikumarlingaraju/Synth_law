@@ -106,7 +106,7 @@ const patterns: RiskPattern[] = [
     id: 'ip_transfer',
     clause: 'Perpetual IP Transfer',
     defaultSeverity: 'high',
-    legalReference: 'Section 19(5), Copyright Act 1957',
+    legalReference: 'Sections 18-19, Copyright Act 1957',
     detector: detectIPTransfer,
     keywords: [
       /assigns?\s+all\s+(?:intellectual\s+)?property/gi,

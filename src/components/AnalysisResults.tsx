@@ -205,8 +205,8 @@ export default function AnalysisResults({ data, onNewAnalysis }: AnalysisResults
                   data.ragInsights ? 'text-blue-700' : 'text-warning-800'
                 }`}>
                   {data.ragInsights
-                    ? 'Risk flags are rule-based; NVIDIA Nemotron added legal context and negotiation guidance.'
-                    : 'Risk flags are rule-based. NVIDIA AI enrichment was unavailable for this analysis; check the backend NVIDIA configuration if you expected it.'}
+                    ? 'Risk flags and statutory references are rule-based. NVIDIA Nemotron adds language and negotiation suggestions, not legal citations.'
+                    : 'Risk flags and statutory references are rule-based. NVIDIA AI enrichment was unavailable for this analysis; check the backend NVIDIA configuration if you expected it.'}
                 </p>
               </div>
               

@@ -37,7 +37,7 @@ Synth-Law is an AI-powered legal assistant that helps Indian freelancers:
    VITE_API_URL=http://localhost:4000
    ```
 
-4. *(Optional but recommended)* enable NVIDIA Nemotron for AI-generated negotiation and legal context
+4. *(Optional but recommended)* enable NVIDIA Nemotron for AI-generated negotiation and language suggestions
    ```env
    NVIDIA_API_KEY=your-nvidia-api-key
    ```
@@ -68,14 +68,14 @@ Set these environment variables in the appropriate service:
 
 Verify the API is reachable at `https://your-api.example.com/api/health` before testing contract uploads. A successful response contains `{"status":"ok"}`. Configure the API host's CORS allowlist if it restricts cross-origin requests from your frontend domain.
 
-When enabled, the backend sends a masked contract excerpt and detected risks to NVIDIA NIM for AI enrichment. Masking covers Aadhaar-like numbers, phone numbers, and email addresses, but other confidential contract details may remain. Review NVIDIA's API trial terms before processing real contracts.
+When enabled, the backend sends a masked contract excerpt and detected risks to NVIDIA NIM for negotiation and language suggestions. Masking covers Aadhaar-like numbers, phone numbers, and email addresses, but other confidential contract details may remain. AI-generated statutory citations and case references are suppressed; references shown with risk flags come from rule-based patterns and should be independently verified. Review NVIDIA's API trial terms before processing real contracts.
 
 ## 📖 How to Use
 
 1. **Upload a contract** (PDF, Word, or Image)
 2. **Click "Analyze Contract"** - AI will process it
 3. **View Results** in three tabs:
-   - 🛡️ **DETECT**: See all risky clauses with legal citations
+   - 🛡️ **DETECT**: See risky clauses with rule-based legal references
    - 🌐 **DECIPHER**: Plain language + regional translations
    - ✉️ **DEFEND**: AI-drafted negotiation email
 
@@ -103,11 +103,11 @@ When enabled, the backend sends a masked contract excerpt and detected risks to 
 - ✅ Plain-English translation
 - ✅ Multilingual support (Hindi, Telugu)
 - ✅ Agentic negotiation email drafting
-- ✅ Legal grounding with RAG
-- ✅ Dual-agent verification (anti-hallucination)
+- ✅ Rule-based statutory references for detected risks
+- ✅ AI-generated legal citations are suppressed
 
 ### Coming Soon
-- 🔄 Deeper RAG sources (Indian Contract, Copyright, IT Acts)
+- 🔄 Official legal-source registry and citation validation
 - 📧 Gmail integration for auto-send
 - 📅 Google Calendar reminders
 - 🎯 Predictive risk scoring
