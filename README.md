@@ -37,11 +37,12 @@ Synth-Law is an AI-powered legal assistant that helps Indian freelancers:
    VITE_API_URL=http://localhost:4000
    ```
 
-4. *(Optional but recommended)* enable Google AI (Gemini) for richer negotiation and legal context
+4. *(Optional but recommended)* enable NVIDIA Nemotron for AI-generated negotiation and legal context
    ```env
-   GOOGLE_API_KEY=your-gemini-api-key
+   NVIDIA_API_KEY=your-nvidia-api-key
    ```
-   - Get a key at https://aistudio.google.com/app/apikey
+   - Get a key at https://build.nvidia.com/settings
+   - Keep this key in the backend environment only; do not prefix it with `VITE_`
    - Restart `npm run dev` after setting it
    - Without the key, the app falls back to rule-based outputs
 
@@ -63,9 +64,11 @@ The frontend and Express API must both be deployed. Deploy the frontend as a Vit
 
 Set these environment variables in the appropriate service:
 - **Frontend build:** `VITE_API_URL` must be the public origin of the API (for example, `https://your-api.example.com`), then rebuild/redeploy the frontend.
-- **API service:** `GOOGLE_API_KEY` for Gemini features. The hosting platform provides `PORT`; otherwise the API defaults to `4000`.
+- **API service:** `NVIDIA_API_KEY` for NVIDIA Nemotron features. The hosting platform provides `PORT`; otherwise the API defaults to `4000`.
 
 Verify the API is reachable at `https://your-api.example.com/api/health` before testing contract uploads. A successful response contains `{"status":"ok"}`. Configure the API host's CORS allowlist if it restricts cross-origin requests from your frontend domain.
+
+When enabled, the backend sends a masked contract excerpt and detected risks to NVIDIA NIM for AI enrichment. Masking covers Aadhaar-like numbers, phone numbers, and email addresses, but other confidential contract details may remain. Review NVIDIA's API trial terms before processing real contracts.
 
 ## 📖 How to Use
 
@@ -83,7 +86,7 @@ Verify the API is reachable at `https://your-api.example.com/api/health` before 
 - **Frontend**: React + TypeScript + Tailwind-styled design
 - **Backend**: Express + TypeScript heuristics engine
 - **Document Processing**: pdf-parse, mammoth, tesseract.js
-- **Translations & Negotiation**: Rule-based summaries with Hindi/Telugu coverage
+- **Analysis**: Rule-based risk flags, summaries, and Hindi/Telugu translations; NVIDIA Nemotron negotiation email with a rule-based fallback
 
 ## 📊 The Problem We're Solving
 

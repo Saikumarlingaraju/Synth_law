@@ -1,7 +1,4 @@
-import { initializeRAG, enhanceWithRAG, generateSmartNegotiation, EnhancedInsight } from './rag-engine.js';
-
-// Initialize RAG engine on module load
-initializeRAG();
+import { enhanceWithRAG, generateSmartNegotiation, EnhancedInsight } from './rag-engine.js';
 
 type Severity = 'high' | 'medium' | 'low';
 

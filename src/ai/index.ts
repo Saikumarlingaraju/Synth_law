@@ -1,9 +1,14 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import express, { Request, Response } from 'express';
 import cors from 'cors';
 import multer from 'multer';
+import { initializeRAG } from './rag-engine.js';
 import { extractContractText } from './utils/document-processor.js';
 import { analyzeContract } from './analyzer.js';
+
+dotenv.config({ path: '.env.local' });
+dotenv.config();
+initializeRAG();
 
 interface MulterRequest extends Request {
   file?: Express.Multer.File;

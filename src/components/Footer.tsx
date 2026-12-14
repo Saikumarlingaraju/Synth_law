@@ -20,7 +20,7 @@ export default function Footer() {
               Built for the 15 Million Indian Freelancers
             </p>
             <p className="text-xs text-slate-500 mt-2">
-              Powered by Gemini 1.5 Pro & Firebase Genkit
+              Powered by NVIDIA Nemotron & Firebase
             </p>
           </div>
         </div>
