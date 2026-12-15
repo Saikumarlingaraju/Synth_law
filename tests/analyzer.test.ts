@@ -51,6 +51,9 @@ describe('analyzeContract', () => {
 
     expect(paymentRisk).toBeDefined();
     expect(paymentRisk?.severity).toBe('high');
+    expect(paymentRisk?.legalReference).toContain('MSMED Act, Section 15');
+    expect(paymentRisk?.legalReference).toContain('only if supplier eligibility');
+    expect(paymentRisk?.legalReference).not.toContain('Indian Contract Act 1872');
     expect(paymentRisk?.explanation).toContain('client approval');
     expect(paymentRisk?.negotiation?.issue).toContain('client approval');
   });

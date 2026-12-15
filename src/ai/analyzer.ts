@@ -132,7 +132,7 @@ const patterns: RiskPattern[] = [
     id: 'net_payment',
     clause: 'Delayed Payment Terms',
     defaultSeverity: 'medium',
-    legalReference: 'Section 73, Indian Contract Act 1872',
+    legalReference: 'MSMED Act, Section 15 (only if supplier eligibility and other requirements are met)',
     detector: detectPaymentDelay,
     explain: ({ snippet, meta }) => {
       const days = meta?.days as number | undefined;
