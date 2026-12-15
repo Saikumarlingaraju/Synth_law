@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { analyzeContract } from '../src/ai/analyzer.js'
+import { initializeRAG } from '../src/ai/rag-engine.js'
 
 const SAMPLE_CONTRACT = `
 The freelancer assigns all intellectual property to the client in perpetuity and waives moral rights.
@@ -63,5 +64,45 @@ describe('analyzeContract', () => {
     const ids = result.risks.map((risk) => risk.id);
 
     expect(ids).not.toContain('net_payment');
+  });
+
+  it('runs NVIDIA enrichment and email generation concurrently', async () => {
+    const previousKey = process.env.NVIDIA_API_KEY;
+    initializeRAG('test-nvidia-key');
+    let activeRequests = 0;
+    let maxConcurrentRequests = 0;
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      activeRequests += 1;
+      maxConcurrentRequests = Math.max(maxConcurrentRequests, activeRequests);
+      await new Promise(resolve => setTimeout(resolve, 10));
+      activeRequests -= 1;
+
+      const request = JSON.parse(String(init?.body)) as {
+        messages: Array<{ role: string; content: string }>;
+      };
+      const isEmailRequest = request.messages.some(message =>
+        message.content.includes('Draft a professional contract negotiation email')
+      );
+      const content = isEmailRequest
+        ? 'Subject: Payment terms\n\nPlease set payment due within 30 days.'
+        : JSON.stringify({
+            legalGrounding: { relevantSections: [], precedents: [], standardPractices: ['Use clear payment milestones.'] },
+            alternativeLanguage: { hindi: 'भुगतान की समय-सीमा स्पष्ट रखें।', telugu: 'చెల్లింపు గడువును స్పష్టంగా ఉంచండి.' },
+            negotiationStrategy: { tone: 'collaborative', priority: 8, emailTemplate: 'Please clarify the payment timeline.' },
+          });
+      return new Response(JSON.stringify({
+        choices: [{ message: { content } }],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      const result = await analyzeContract('Payment is due 90 days after client approval.');
+      expect(maxConcurrentRequests).toBe(2);
+      expect(result.ragInsights).not.toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+      initializeRAG(previousKey);
+    }
   });
 });

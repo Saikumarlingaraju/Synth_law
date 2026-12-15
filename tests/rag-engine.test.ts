@@ -72,6 +72,42 @@ describe('NVIDIA NIM integration', () => {
     expect(body.chat_template_kwargs).toEqual({ enable_thinking: false })
   })
 
+  it('retries a transient NVIDIA response once', async () => {
+    const draft = 'Subject: Payment terms\n\nPlease set payment due within 30 days.'
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(mockCompletion('', 503))
+      .mockResolvedValueOnce(mockCompletion(draft))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(generateSmartNegotiation([{
+      clause: 'Delayed payment',
+      severity: 'high',
+      negotiation: {
+        issue: 'Payment is due 90 days after approval',
+        proposal: 'Set a clear payment deadline',
+      },
+    }])).resolves.toBe(draft)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('retries once when a NVIDIA request times out', async () => {
+    const draft = 'Subject: Payment terms\n\nPlease set payment due within 30 days.'
+    const fetchMock = vi.fn()
+      .mockRejectedValueOnce(new DOMException('The request timed out', 'TimeoutError'))
+      .mockResolvedValueOnce(mockCompletion(draft))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(generateSmartNegotiation([{
+      clause: 'Delayed payment',
+      severity: 'high',
+      negotiation: {
+        issue: 'Payment is due 90 days after approval',
+        proposal: 'Set a clear payment deadline',
+      },
+    }])).resolves.toBe(draft)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
   it('removes model-generated statute citations and precedents from enrichment', async () => {
     const unsafeResponse = {
       ...ENHANCED_INSIGHT,

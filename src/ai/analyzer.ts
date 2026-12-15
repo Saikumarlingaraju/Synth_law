@@ -387,10 +387,8 @@ export async function analyzeContract(rawText: string): Promise<AnalysisResult> 
   const riskScore = calculateRiskScore(risks);
   const simplification = buildSimplification(sanitized, risks);
   
-  // Try RAG-enhanced negotiation first, fallback to rule-based
-  let negotiation: NegotiationInsight;
-  try {
-    const enhancedEmail = await generateSmartNegotiation(
+  const [emailResult, ragResult] = await Promise.allSettled([
+    generateSmartNegotiation(
       risks.map(r => ({
         clause: r.clause,
         severity: r.severity,
@@ -399,32 +397,36 @@ export async function analyzeContract(rawText: string): Promise<AnalysisResult> 
           proposal: r.negotiation.proposal,
         } : undefined,
       }))
-    );
-    negotiation = {
-      issues: [],
-      draftEmail: enhancedEmail,
-      userGoals: [],
-      emailDraft: enhancedEmail,
-      calendarReminder: buildCalendarReminder(),
-    };
-  } catch (error) {
-    console.log('RAG unavailable, using rule-based negotiation');
-    negotiation = buildNegotiation(risks);
-  }
-
-  // Optionally enhance with RAG for legal grounding
-  let ragInsights: EnhancedInsight | null = null;
-  try {
-    ragInsights = await enhanceWithRAG({
+    ),
+    enhanceWithRAG({
       contractText: sanitized,
       detectedRisks: risks.map(r => ({
         clause: r.clause,
         severity: r.severity,
         snippet: r.snippet,
       })),
-    });
-  } catch (error) {
-    console.log('RAG enhancement unavailable, continuing with heuristics');
+    }),
+  ]);
+
+  const enhancedEmail = emailResult.status === 'fulfilled'
+    ? emailResult.value
+    : buildNegotiation(risks).draftEmail;
+  if (emailResult.status === 'rejected') {
+    console.error('NVIDIA negotiation failed unexpectedly; using rule-based negotiation:', emailResult.reason);
+  }
+  const negotiation: NegotiationInsight = {
+    issues: [],
+    draftEmail: enhancedEmail,
+    userGoals: [],
+    emailDraft: enhancedEmail,
+    calendarReminder: buildCalendarReminder(),
+  };
+
+  const ragInsights: EnhancedInsight | null = ragResult.status === 'fulfilled'
+    ? ragResult.value
+    : null;
+  if (ragResult.status === 'rejected') {
+    console.error('NVIDIA enrichment failed unexpectedly, continuing with rule-based output:', ragResult.reason);
   }
 
   return {

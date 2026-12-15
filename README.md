@@ -68,7 +68,7 @@ Set these environment variables in the appropriate service:
 
 Verify the API is reachable at `https://your-api.example.com/api/health` before testing contract uploads. A successful response contains `{"status":"ok"}`. Configure the API host's CORS allowlist if it restricts cross-origin requests from your frontend domain.
 
-When enabled, the backend sends a masked contract excerpt and detected risks to NVIDIA NIM for negotiation and language suggestions. Masking covers Aadhaar-like numbers, phone numbers, and email addresses, but other confidential contract details may remain. AI-generated statutory citations and case references are suppressed; references shown with risk flags come from rule-based patterns and should be independently verified. Review NVIDIA's API trial terms before processing real contracts.
+When enabled, the backend sends a masked contract excerpt and detected risks to NVIDIA NIM for negotiation and language suggestions. Masking covers Aadhaar-like numbers, phone numbers, and email addresses, but other confidential contract details may remain. AI-generated statutory citations and case references are suppressed; references shown with risk flags come from rule-based patterns and should be independently verified. NVIDIA calls run in parallel, time out after 30 seconds, and retry once on transient errors; the browser retries the analysis request once for transient network errors or HTTP 502/503/504. Review NVIDIA's API trial terms before processing real contracts.
 
 ## 📖 How to Use
 

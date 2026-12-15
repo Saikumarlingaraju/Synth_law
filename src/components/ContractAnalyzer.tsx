@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ArrowLeft, FileText, Loader2 } from 'lucide-react'
 import ContractUpload from './ContractUpload'
 import AnalysisResults from './AnalysisResults'
+import { fetchAnalysisWithRetry } from '../utils/analysis-request'
 
 interface ContractAnalyzerProps {
   onBack: () => void
@@ -80,10 +81,7 @@ export default function ContractAnalyzer({ onBack }: ContractAnalyzerProps) {
       const formData = new FormData()
       formData.append('contract', file)
 
-      const response = await fetch(`${apiBaseUrl}/api/analyze`, {
-        method: 'POST',
-        body: formData,
-      })
+      const response = await fetchAnalysisWithRetry(`${apiBaseUrl}/api/analyze`, formData)
 
       if (!response.ok) {
         const details = await response.json().catch(() => null)

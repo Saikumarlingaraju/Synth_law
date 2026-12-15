@@ -164,6 +164,9 @@ export interface EnhancedInsight {
 
 const NVIDIA_API_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 const NVIDIA_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
+const NVIDIA_REQUEST_TIMEOUT_MS = 30_000;
+const NVIDIA_RETRY_DELAY_MS = 500;
+const MAX_NVIDIA_ATTEMPTS = 2;
 const LEGAL_CITATION_PATTERN = /\b(?:sections?|secs?\.?|articles?|arts?\.?)\s*\d+(?:\s*\([^)]+\))*|(?:AIR\s+\d{4}|(?:19|20)\d{2}\s+SCC\s+\d+)|\b(?:Indian Contract Act|Copyright Act|Micro,?\s*Small and Medium Enterprises Development Act|MSME(?:D)? Act|Information Technology Act|SPDI Rules)\b|§{1,2}\s*\d+|(?:धारा|अनुच्छेद)\s*[\d०-९]+|(?:సెక్షన్|విభాగం)\s*[\d౦-౯]+/iu;
 
 export function initializeRAG(apiKey?: string): void {
@@ -336,26 +339,51 @@ async function generateNvidiaText(
     throw new Error('NVIDIA_API_KEY is not configured');
   }
 
-  const response = await fetch(NVIDIA_API_URL, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${nvidiaApiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: NVIDIA_MODEL,
-      messages,
-      temperature,
-      max_tokens: maxTokens,
-      chat_template_kwargs: { enable_thinking: false },
-      stream: false,
-    }),
-    signal: AbortSignal.timeout(45_000),
-  });
+  let response: Response | undefined;
+  for (let attempt = 0; attempt < MAX_NVIDIA_ATTEMPTS; attempt += 1) {
+    try {
+      response = await fetch(NVIDIA_API_URL, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${nvidiaApiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: NVIDIA_MODEL,
+          messages,
+          temperature,
+          max_tokens: maxTokens,
+          chat_template_kwargs: { enable_thinking: false },
+          stream: false,
+        }),
+        signal: AbortSignal.timeout(NVIDIA_REQUEST_TIMEOUT_MS),
+      });
+    } catch (error) {
+      if (attempt < MAX_NVIDIA_ATTEMPTS - 1 && isTransientNetworkError(error)) {
+        console.warn('Transient NVIDIA NIM request error; retrying once');
+        await delay(NVIDIA_RETRY_DELAY_MS);
+        continue;
+      }
+      throw error;
+    }
 
-  if (!response.ok) {
+    if (response.ok) break;
+
+    const shouldRetry = attempt < MAX_NVIDIA_ATTEMPTS - 1 && isTransientStatus(response.status);
+    if (shouldRetry) {
+      await response.body?.cancel();
+      console.warn(`Transient NVIDIA NIM status ${response.status}; retrying once`);
+      await delay(NVIDIA_RETRY_DELAY_MS);
+      response = undefined;
+      continue;
+    }
+
     await response.body?.cancel();
     throw new Error(`NVIDIA NIM request failed with status ${response.status}`);
+  }
+
+  if (!response?.ok) {
+    throw new Error('NVIDIA NIM request did not return a successful response');
   }
 
   const completion: unknown = await response.json();
@@ -374,6 +402,19 @@ async function generateNvidiaText(
   }
 
   return content.trim();
+}
+
+function isTransientStatus(status: number): boolean {
+  return status === 408 || status === 429 || (status >= 500 && status <= 599);
+}
+
+function isTransientNetworkError(error: unknown): boolean {
+  return error instanceof TypeError
+    || (error instanceof Error && ['AbortError', 'TimeoutError'].includes(error.name));
+}
+
+function delay(milliseconds: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, milliseconds));
 }
 
 function parseEnhancedInsight(text: string): EnhancedInsight | null {
